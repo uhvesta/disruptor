@@ -46,8 +46,8 @@ import java.util.Collection;
 import java.util.concurrent.BrokenBarrierException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.concurrent.locks.LockSupport;
 
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
@@ -618,10 +618,14 @@ public class DisruptorTest
     @Timeout(value = 1, unit = SECONDS)
     public void shouldTrackRemainingCapacity() throws Exception
     {
-        final long[] remainingCapacity = {-1};
+        final AtomicLong remainingCapacity = new AtomicLong(-1);
+        final CountDownLatch processedLatch = new CountDownLatch(1);
         //Given
         final EventHandler<TestEvent> eventHandler = (event, sequence, endOfBatch) ->
-                remainingCapacity[0] = disruptor.getRingBuffer().remainingCapacity();
+        {
+            remainingCapacity.set(disruptor.getRingBuffer().remainingCapacity());
+            processedLatch.countDown();
+        };
 
         disruptor.handleEventsWith(eventHandler);
 
@@ -629,11 +633,9 @@ public class DisruptorTest
         publishEvent();
 
         //Then
-        while (remainingCapacity[0] == -1)
-        {
-            LockSupport.parkNanos(MILLISECONDS.toNanos(100));
-        }
-        assertThat(remainingCapacity[0], is(ringBuffer.getBufferSize() - 1L));
+        assertTrue(processedLatch.await(TIMEOUT_IN_SECONDS, SECONDS));
+        assertThat(remainingCapacity.get(), is(ringBuffer.getBufferSize() - 1L));
+        disruptor.shutdown();
         assertThat(disruptor.getRingBuffer().remainingCapacity(), is((long) ringBuffer.getBufferSize()));
     }
 
