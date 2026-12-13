@@ -199,8 +199,15 @@ public final class BatchEventProcessor<T>
 
     private void earlyExit()
     {
-        notifyStart();
-        notifyShutdown();
+        try
+        {
+            notifyStart();
+        }
+        finally
+        {
+            notifyShutdown();
+            running.compareAndSet(HALTED, IDLE);
+        }
     }
 
     private void notifyTimeout(final long availableSequence)
