@@ -39,17 +39,23 @@ public class LiteTimeoutBlockingWaitStrategy implements WaitStrategy
         {
             synchronized (mutex)
             {
-                while (cursorSequence.get() < sequence)
+                do
                 {
                     signalNeeded.getAndSet(true);
 
+                    if (cursorSequence.get() >= sequence)
+                    {
+                        break;
+                    }
+
                     barrier.checkAlert();
                     nanos = awaitNanos(mutex, nanos);
-                    if (nanos <= 0)
+                    if (nanos <= 0 && cursorSequence.get() < sequence)
                     {
                         throw TimeoutException.INSTANCE;
                     }
                 }
+                while (cursorSequence.get() < sequence);
             }
         }
 
