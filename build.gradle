@@ -92,9 +92,10 @@ javadoc {
 }
 
 jar {
-    manifest.attributes('Built-By': System.properties.get('user.name'),
-            'Automatic-Module-Name': moduleName)
+    manifest.attributes('Automatic-Module-Name': moduleName)
     bnd(
+            '-reproducible': 'true',
+            '-noextraheaders': 'true',
             '-exportcontents': 'com.lmax.disruptor.*;-noimport:=true',
             '-noimportjava': 'true',
             'Import-Package': '!*',
@@ -104,6 +105,11 @@ jar {
             'Bundle-DocURL': siteUrl,
             'Bundle-SymbolicName': moduleName,
     )
+}
+
+tasks.withType(AbstractArchiveTask).configureEach {
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
 }
 
 tasks.withType(Test) {
