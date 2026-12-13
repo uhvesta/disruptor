@@ -31,6 +31,7 @@ import static org.hamcrest.CoreMatchers.not;
 import static org.hamcrest.CoreMatchers.nullValue;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -303,6 +304,32 @@ public final class BatchEventProcessorTest
 
         assertThat(eventHandler.batchSizeToCountMap.size(), not(0));
         assertThat(eventHandler.batchSizeToCountMap.get(0L), nullValue());
+    }
+
+    @Test
+    public void shouldResetToIdleAndAllowRestartWhenHaltedConcurrentlyWithStart() throws Exception
+    {
+        CountDownLatch eventLatch = new CountDownLatch(1);
+        LatchEventHandler eventHandler = new LatchEventHandler(eventLatch);
+        final BatchEventProcessor<StubEvent> batchEventProcessor = new BatchEventProcessorBuilder().build(
+                ringBuffer, sequenceBarrier, eventHandler);
+        ringBuffer.addGatingSequences(batchEventProcessor.getSequence());
+
+        Thread firstRun = new Thread(batchEventProcessor);
+        firstRun.start();
+        batchEventProcessor.halt();
+        firstRun.join();
+
+        assertFalse(batchEventProcessor.isRunning());
+
+        ringBuffer.publish(ringBuffer.next());
+        Thread secondRun = new Thread(batchEventProcessor);
+        secondRun.start();
+        assertTrue(eventLatch.await(2, TimeUnit.SECONDS));
+
+        batchEventProcessor.halt();
+        secondRun.join();
+        assertFalse(batchEventProcessor.isRunning());
     }
 
     private static class DelegatingSequenceBarrier implements SequenceBarrier
